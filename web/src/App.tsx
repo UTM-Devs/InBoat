@@ -9,6 +9,7 @@ import { BoatHeader } from './components/BoatHeader';
 import { DropOpportunityModal } from './components/DropOpportunityModal';
 import { OpportunityCard } from './components/OpportunityCard';
 import { MyPipelineView } from './components/MyPipelineView';
+import { BrandLogo } from './components/BrandLogo';
 
 const Workspace: React.FC = () => {
   const { user, profile, loading, signOut } = useAuth();
@@ -38,6 +39,21 @@ const Workspace: React.FC = () => {
       setBoats(userBoats);
     }
     setBoatsLoading(false);
+  }, []);
+
+  const refreshMembers = useCallback(async (boatId: string) => {
+    if (boatId === 'public' || boatId === 'pipeline') {
+      setMembers([]);
+      return;
+    }
+    const { data } = await supabase
+      .from('boat_members')
+      .select('*, profiles(*)')
+      .eq('boat_id', boatId);
+
+    if (data) {
+      setMembers(data as BoatMember[]);
+    }
   }, []);
 
   const loadFeed = useCallback(async (boatId: string) => {
@@ -142,7 +158,6 @@ const Workspace: React.FC = () => {
 
     void initBoatData();
 
-    // Realtime subscription for live crew updates
     const channel = supabase
       .channel(`inboat-live-${selectedBoatId}`)
       .on(
@@ -170,7 +185,7 @@ const Workspace: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-300">
+      <div className="min-h-screen bg-[#030712] flex items-center justify-center text-slate-300">
         <div className="flex items-center gap-3">
           <Anchor className="w-6 h-6 text-sky-400 animate-bounce" />
           <span className="text-sm font-medium">Boarding InBoat...</span>
@@ -190,18 +205,13 @@ const Workspace: React.FC = () => {
       : opportunities.filter((opp) => opp.job_type === typeFilter);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row">
-      {/* Sidebar */}
-      <aside className="w-full md:w-68 border-b md:border-b-0 md:border-r border-slate-800/90 bg-slate-900/50 flex flex-col justify-between shrink-0">
+    <div className="min-h-screen bg-[#030712] text-slate-100 flex flex-col md:flex-row">
+      {/* Apple-Inspired Frosted Glass Sidebar */}
+      <aside className="w-full md:w-68 border-b md:border-b-0 md:border-r border-white/[0.07] bg-white/[0.02] backdrop-blur-2xl flex flex-col justify-between shrink-0">
         <div>
-          {/* Brand */}
-          <div className="px-5 h-16 border-b border-slate-800/80 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-md shadow-sky-500/20">
-                <Anchor className="w-4 h-4 text-white" />
-              </div>
-              <span className="font-bold text-lg tracking-tight text-white">InBoat</span>
-            </div>
+          {/* Brand Header */}
+          <div className="px-5 h-16 border-b border-white/[0.06] flex items-center justify-between">
+            <BrandLogo size="md" />
           </div>
 
           {/* Navigation */}
@@ -212,10 +222,10 @@ const Workspace: React.FC = () => {
               </p>
               <button
                 onClick={() => setSelectedBoatId('pipeline')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
                   selectedBoatId === 'pipeline'
-                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/20'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/20 shadow-sm'
+                    : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
                 }`}
               >
                 <Kanban className="w-4 h-4" />
@@ -224,10 +234,10 @@ const Workspace: React.FC = () => {
 
               <button
                 onClick={() => setSelectedBoatId('public')}
-                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
                   selectedBoatId === 'public'
-                    ? 'bg-sky-500/15 text-sky-400 border border-sky-500/20'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                    ? 'bg-sky-500/15 text-sky-300 border border-sky-500/20 shadow-sm'
+                    : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
                 }`}
               >
                 <Globe className="w-4 h-4" />
@@ -243,7 +253,7 @@ const Workspace: React.FC = () => {
                 </p>
                 <button
                   onClick={() => setIsBoatModalOpen(true)}
-                  className="p-1 rounded-md text-slate-400 hover:text-sky-400 hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="p-1 rounded-lg text-slate-400 hover:text-sky-400 hover:bg-white/[0.06] transition-colors cursor-pointer"
                   title="Create or Join a Boat"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -255,7 +265,7 @@ const Workspace: React.FC = () => {
               ) : boats.length === 0 ? (
                 <button
                   onClick={() => setIsBoatModalOpen(true)}
-                  className="w-full p-3 rounded-xl border border-dashed border-slate-800 hover:border-sky-500/40 text-xs text-slate-400 hover:text-sky-400 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full p-3 rounded-xl border border-dashed border-white/10 hover:border-sky-500/40 text-xs text-slate-400 hover:text-sky-400 flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Create or Join a Boat</span>
@@ -266,10 +276,10 @@ const Workspace: React.FC = () => {
                     <button
                       key={boat.id}
                       onClick={() => setSelectedBoatId(boat.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors text-left cursor-pointer ${
+                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left cursor-pointer ${
                         selectedBoatId === boat.id
-                          ? 'bg-sky-500/15 text-sky-400 border border-sky-500/20'
-                          : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                          ? 'bg-sky-500/15 text-sky-300 border border-sky-500/20 shadow-sm'
+                          : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
                       }`}
                     >
                       <Ship className="w-4 h-4 shrink-0" />
@@ -283,7 +293,7 @@ const Workspace: React.FC = () => {
         </div>
 
         {/* User Footer */}
-        <div className="p-4 border-t border-slate-800/80 flex items-center justify-between gap-2">
+        <div className="p-4 border-t border-white/[0.06] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src={
@@ -293,7 +303,7 @@ const Workspace: React.FC = () => {
                 )}&background=0ea5e9&color=fff`
               }
               alt={profile?.full_name || 'User'}
-              className="w-8 h-8 rounded-full border border-slate-700 shrink-0"
+              className="w-8 h-8 rounded-full border border-white/15 shrink-0"
             />
             <div className="min-w-0">
               <p className="text-xs font-semibold text-white truncate">
@@ -305,7 +315,7 @@ const Workspace: React.FC = () => {
 
           <button
             onClick={signOut}
-            className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
+            className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-white/[0.05] transition-colors shrink-0 cursor-pointer"
             title="Sign Out"
           >
             <LogOut className="w-4 h-4" />
@@ -323,19 +333,20 @@ const Workspace: React.FC = () => {
               boat={activeBoat}
               members={members}
               isPublicFeed={selectedBoatId === 'public'}
+              onMemberAdded={() => void refreshMembers(selectedBoatId)}
             />
 
             {/* Feed Action Bar & Filters */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex flex-wrap items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+              <div className="flex flex-wrap items-center gap-1.5 bg-white/[0.03] p-1 rounded-2xl border border-white/[0.07]">
                 {(['ALL', 'Internship', 'Part-Time', 'Full-Time', 'Freelance'] as const).map(
                   (tab) => (
                     <button
                       key={tab}
                       onClick={() => setTypeFilter(tab)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                         typeFilter === tab
-                          ? 'bg-slate-800 text-white shadow-sm'
+                          ? 'bg-white/10 text-white shadow-sm'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
@@ -347,7 +358,7 @@ const Workspace: React.FC = () => {
 
               <button
                 onClick={() => setIsDropModalOpen(true)}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs transition-colors shadow-lg shadow-sky-500/10 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs transition-all shadow-lg shadow-sky-500/20 cursor-pointer active:scale-[0.98]"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Drop Opportunity</span>
@@ -360,7 +371,7 @@ const Workspace: React.FC = () => {
                 Loading opportunities...
               </div>
             ) : filteredOpportunities.length === 0 ? (
-              <div className="p-12 rounded-2xl bg-slate-900/40 border border-dashed border-slate-800 text-center space-y-3">
+              <div className="p-12 rounded-[24px] bg-white/[0.02] border border-dashed border-white/10 text-center space-y-3">
                 <Compass className="w-8 h-8 text-sky-400 mx-auto opacity-80" />
                 <h3 className="text-base font-semibold text-white">No opportunities dropped yet</h3>
                 <p className="text-xs text-slate-400 max-w-md mx-auto">
@@ -369,7 +380,7 @@ const Workspace: React.FC = () => {
                 </p>
                 <button
                   onClick={() => setIsDropModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/20 text-xs font-semibold hover:bg-sky-500/25 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-500/20 text-xs font-semibold hover:bg-sky-500/25 transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Drop the First Opportunity</span>

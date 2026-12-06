@@ -280,3 +280,52 @@ create policy "Users can delete own comments"
 alter publication supabase_realtime add table public.opportunities;
 alter publication supabase_realtime add table public.applications;
 alter publication supabase_realtime add table public.intel_comments;
+
+-- SECURE FUNCTION TO ADD CREW MEMBER BY EMAIL (FOR BOAT CAPTAINS)
+create or replace function public.add_boat_member_by_email(
+  target_boat_id uuid,
+  member_email text
+)
+returns json
+language plpgsql
+security definer
+as $$
+declare
+  target_user_id uuid;
+  target_user_name text;
+  boat_owner uuid;
+begin
+  -- Verify caller is the captain or a member of the boat
+  select created_by into boat_owner
+  from public.boats
+  where id = target_boat_id;
+
+  if boat_owner is null then
+    raise exception 'Boat not found';
+  end if;
+
+  if boat_owner <> auth.uid() and not public.is_boat_member(target_boat_id) then
+    raise exception 'Only boat crew can invite members';
+  end if;
+
+  -- Find user profile by email
+  select id, full_name into target_user_id, target_user_name
+  from public.profiles
+  where lower(trim(email)) = lower(trim(member_email))
+  limit 1;
+
+  if target_user_id is null then
+    raise exception 'No InBoat account found for "%". Ask them to sign in once first, or share the invite code!', member_email;
+  end if;
+
+  -- Add to boat_members
+  insert into public.boat_members (boat_id, user_id, role)
+  values (target_boat_id, target_user_id, 'crew')
+  on conflict (boat_id, user_id) do nothing;
+
+  return json_build_object(
+    'user_id', target_user_id,
+    'full_name', coalesce(target_user_name, member_email)
+  );
+end;
+$$;
