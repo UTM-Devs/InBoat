@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Anchor, Compass, Globe, LogOut, Plus, Send, Ship } from 'lucide-react';
+import { Anchor, Compass, Globe, Kanban, LogOut, Plus, Send, Ship } from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { LoginPage } from './pages/LoginPage';
 import { supabase } from './lib/supabase';
@@ -8,6 +8,7 @@ import { BoatModal } from './components/BoatModal';
 import { BoatHeader } from './components/BoatHeader';
 import { DropOpportunityModal } from './components/DropOpportunityModal';
 import { OpportunityCard } from './components/OpportunityCard';
+import { MyPipelineView } from './components/MyPipelineView';
 
 const Workspace: React.FC = () => {
   const { user, profile, loading, signOut } = useAuth();
@@ -40,6 +41,7 @@ const Workspace: React.FC = () => {
   }, []);
 
   const loadFeed = useCallback(async (boatId: string) => {
+    if (boatId === 'pipeline') return;
     setFeedLoading(true);
     let query = supabase
       .from('opportunities')
@@ -96,7 +98,7 @@ const Workspace: React.FC = () => {
   }, [user]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || selectedBoatId === 'pipeline') return;
     let isMounted = true;
 
     const initBoatData = async () => {
@@ -183,10 +185,22 @@ const Workspace: React.FC = () => {
 
           {/* Navigation */}
           <div className="p-4 space-y-6">
-            <div>
+            <div className="space-y-1">
               <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
-                Explore
+                Workspace
               </p>
+              <button
+                onClick={() => setSelectedBoatId('pipeline')}
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                  selectedBoatId === 'pipeline'
+                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/20'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                }`}
+              >
+                <Kanban className="w-4 h-4" />
+                <span>My Pipeline</span>
+              </button>
+
               <button
                 onClick={() => setSelectedBoatId('public')}
                 className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
@@ -280,68 +294,78 @@ const Workspace: React.FC = () => {
 
       {/* Main Content */}
       <main className="flex-1 max-w-5xl mx-auto w-full px-6 py-8 space-y-6">
-        <BoatHeader
-          boat={activeBoat}
-          members={members}
-          isPublicFeed={selectedBoatId === 'public'}
-        />
-
-        {/* Feed Action Bar & Filters */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
-            {(['ALL', 'Internship', 'Part-Time', 'Full-Time', 'Freelance'] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setTypeFilter(tab)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  typeFilter === tab
-                    ? 'bg-slate-800 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {tab === 'ALL' ? 'All Roles' : tab}
-              </button>
-            ))}
-          </div>
-
-          <button
-            onClick={() => setIsDropModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs transition-colors shadow-lg shadow-sky-500/10 cursor-pointer"
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span>Drop Opportunity</span>
-          </button>
-        </div>
-
-        {/* Feed List */}
-        {feedLoading ? (
-          <div className="py-12 text-center text-xs text-slate-500">Loading opportunities...</div>
-        ) : filteredOpportunities.length === 0 ? (
-          <div className="p-12 rounded-2xl bg-slate-900/40 border border-dashed border-slate-800 text-center space-y-3">
-            <Compass className="w-8 h-8 text-sky-400 mx-auto opacity-80" />
-            <h3 className="text-base font-semibold text-white">No opportunities dropped yet</h3>
-            <p className="text-xs text-slate-400 max-w-md mx-auto">
-              Found a great internship or part-time opening? Drop it here so your crew can apply
-              together!
-            </p>
-            <button
-              onClick={() => setIsDropModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/20 text-xs font-semibold hover:bg-sky-500/25 transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Drop the First Opportunity</span>
-            </button>
-          </div>
+        {selectedBoatId === 'pipeline' ? (
+          <MyPipelineView />
         ) : (
-          <div className="space-y-4">
-            {filteredOpportunities.map((opp) => (
-              <OpportunityCard
-                key={opp.id}
-                opportunity={opp}
-                onRefresh={() => void loadFeed(selectedBoatId)}
-              />
-            ))}
-          </div>
+          <>
+            <BoatHeader
+              boat={activeBoat}
+              members={members}
+              isPublicFeed={selectedBoatId === 'public'}
+            />
+
+            {/* Feed Action Bar & Filters */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+                {(['ALL', 'Internship', 'Part-Time', 'Full-Time', 'Freelance'] as const).map(
+                  (tab) => (
+                    <button
+                      key={tab}
+                      onClick={() => setTypeFilter(tab)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        typeFilter === tab
+                          ? 'bg-slate-800 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {tab === 'ALL' ? 'All Roles' : tab}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <button
+                onClick={() => setIsDropModalOpen(true)}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs transition-colors shadow-lg shadow-sky-500/10 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Drop Opportunity</span>
+              </button>
+            </div>
+
+            {/* Feed List */}
+            {feedLoading ? (
+              <div className="py-12 text-center text-xs text-slate-500">
+                Loading opportunities...
+              </div>
+            ) : filteredOpportunities.length === 0 ? (
+              <div className="p-12 rounded-2xl bg-slate-900/40 border border-dashed border-slate-800 text-center space-y-3">
+                <Compass className="w-8 h-8 text-sky-400 mx-auto opacity-80" />
+                <h3 className="text-base font-semibold text-white">No opportunities dropped yet</h3>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  Found a great internship or part-time opening? Drop it here so your crew can apply
+                  together!
+                </p>
+                <button
+                  onClick={() => setIsDropModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/20 text-xs font-semibold hover:bg-sky-500/25 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Drop the First Opportunity</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {filteredOpportunities.map((opp) => (
+                  <OpportunityCard
+                    key={opp.id}
+                    opportunity={opp}
+                    onRefresh={() => void loadFeed(selectedBoatId)}
+                  />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </main>
 
@@ -359,7 +383,7 @@ const Workspace: React.FC = () => {
         isOpen={isDropModalOpen}
         onClose={() => setIsDropModalOpen(false)}
         boats={boats}
-        defaultBoatId={selectedBoatId}
+        defaultBoatId={selectedBoatId === 'pipeline' ? 'public' : selectedBoatId}
         onSuccess={() => void loadFeed(selectedBoatId)}
       />
     </div>
