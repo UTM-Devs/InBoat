@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "InBoat — Student Career Crew",
+  "version": "1.0.0",
+  "description": "1-click clip internships & jobs to your batch Boat and see who applied in real time.",
+  "permissions": ["sidePanel", "tabs", "activeTab", "storage", "identity"],
+  "host_permissions": ["https://*.supabase.co/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Open InBoat Side Panel"
+  },
+  "side_panel": {
+    "default_path": "index.html"
+  }
+}
