@@ -42,7 +42,6 @@ const Workspace: React.FC = () => {
 
   const loadFeed = useCallback(async (boatId: string) => {
     if (boatId === 'pipeline') return;
-    setFeedLoading(true);
     let query = supabase
       .from('opportunities')
       .select(
@@ -142,10 +141,32 @@ const Workspace: React.FC = () => {
     };
 
     void initBoatData();
+
+    // Realtime subscription for live crew updates
+    const channel = supabase
+      .channel(`inboat-live-${selectedBoatId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'opportunities' },
+        () => void loadFeed(selectedBoatId)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'applications' },
+        () => void loadFeed(selectedBoatId)
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'intel_comments' },
+        () => void loadFeed(selectedBoatId)
+      )
+      .subscribe();
+
     return () => {
       isMounted = false;
+      void supabase.removeChannel(channel);
     };
-  }, [user, selectedBoatId]);
+  }, [user, selectedBoatId, loadFeed]);
 
   if (loading) {
     return (

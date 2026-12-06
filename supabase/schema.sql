@@ -275,3 +275,8 @@ create policy "Users can delete own comments"
   on public.intel_comments for delete
   to authenticated
   using (auth.uid() = user_id);
+
+-- ENABLE REALTIME FOR LIVE FEED, APPLICANT PULSE & INTEL COMMENTS
+alter publication supabase_realtime add table public.opportunities;
+alter publication supabase_realtime add table public.applications;
+alter publication supabase_realtime add table public.intel_comments;
