@@ -117,7 +117,7 @@ export const LoginPage: React.FC = () => {
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-sky-400">
                     Active Batch Boat
                   </span>
-                  <h3 className="text-base font-bold text-white mt-0.5">UWU ICT 22 Crew</h3>
+                  <h3 className="text-base font-bold text-white mt-0.5">UWU ICT 18 Crew</h3>
                 </div>
                 <div className="flex -space-x-2">
                   <div className="w-7 h-7 rounded-full bg-sky-500 text-[11px] font-bold flex items-center justify-center ring-2 ring-slate-900">
