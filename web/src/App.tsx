@@ -1,10 +1,149 @@
-import React from 'react';
-import { Anchor, LogOut } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Anchor, Compass, Globe, LogOut, Plus, Send, Ship } from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { LoginPage } from './pages/LoginPage';
+import { supabase } from './lib/supabase';
+import type { Boat, BoatMember, JobType, Opportunity } from './types/database';
+import { BoatModal } from './components/BoatModal';
+import { BoatHeader } from './components/BoatHeader';
+import { DropOpportunityModal } from './components/DropOpportunityModal';
+import { OpportunityCard } from './components/OpportunityCard';
 
-const AppContent: React.FC = () => {
+const Workspace: React.FC = () => {
   const { user, profile, loading, signOut } = useAuth();
+  const [boats, setBoats] = useState<Boat[]>([]);
+  const [selectedBoatId, setSelectedBoatId] = useState<string>('public');
+  const [members, setMembers] = useState<BoatMember[]>([]);
+  const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
+  const [typeFilter, setTypeFilter] = useState<'ALL' | JobType>('ALL');
+  const [isBoatModalOpen, setIsBoatModalOpen] = useState(false);
+  const [isDropModalOpen, setIsDropModalOpen] = useState(false);
+  const [boatsLoading, setBoatsLoading] = useState(true);
+  const [feedLoading, setFeedLoading] = useState(true);
+
+  const loadUserBoats = useCallback(async (userId: string) => {
+    const { data, error } = await supabase
+      .from('boat_members')
+      .select('boat_id, boats(*)')
+      .eq('user_id', userId);
+
+    if (!error && data) {
+      const userBoats = data
+        .map((row: { boats: Boat | Boat[] | null }) =>
+          Array.isArray(row.boats) ? row.boats[0] : row.boats
+        )
+        .filter((b): b is Boat => Boolean(b));
+
+      setBoats(userBoats);
+    }
+    setBoatsLoading(false);
+  }, []);
+
+  const loadFeed = useCallback(async (boatId: string) => {
+    setFeedLoading(true);
+    let query = supabase
+      .from('opportunities')
+      .select(
+        `
+        *,
+        profiles:posted_by(*),
+        applications(*, profiles(*)),
+        intel_comments(*, profiles(*))
+      `
+      )
+      .order('created_at', { ascending: false });
+
+    if (boatId === 'public') {
+      query = query.eq('is_public', true);
+    } else {
+      query = query.eq('boat_id', boatId);
+    }
+
+    const { data, error } = await query;
+    if (!error && data) {
+      setOpportunities(data as Opportunity[]);
+    }
+    setFeedLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let isMounted = true;
+
+    const initBoats = async () => {
+      const { data, error } = await supabase
+        .from('boat_members')
+        .select('boat_id, boats(*)')
+        .eq('user_id', user.id);
+
+      if (!isMounted) return;
+      if (!error && data) {
+        const userBoats = data
+          .map((row: { boats: Boat | Boat[] | null }) =>
+            Array.isArray(row.boats) ? row.boats[0] : row.boats
+          )
+          .filter((b): b is Boat => Boolean(b));
+
+        setBoats(userBoats);
+      }
+      setBoatsLoading(false);
+    };
+
+    void initBoats();
+    return () => {
+      isMounted = false;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    let isMounted = true;
+
+    const initBoatData = async () => {
+      if (selectedBoatId === 'public') {
+        if (isMounted) setMembers([]);
+      } else {
+        const { data: memberData } = await supabase
+          .from('boat_members')
+          .select('*, profiles(*)')
+          .eq('boat_id', selectedBoatId);
+
+        if (isMounted && memberData) {
+          setMembers(memberData as BoatMember[]);
+        }
+      }
+
+      if (isMounted) setFeedLoading(true);
+      let query = supabase
+        .from('opportunities')
+        .select(
+          `
+          *,
+          profiles:posted_by(*),
+          applications(*, profiles(*)),
+          intel_comments(*, profiles(*))
+        `
+        )
+        .order('created_at', { ascending: false });
+
+      if (selectedBoatId === 'public') {
+        query = query.eq('is_public', true);
+      } else {
+        query = query.eq('boat_id', selectedBoatId);
+      }
+
+      const { data: oppData } = await query;
+      if (isMounted) {
+        if (oppData) setOpportunities(oppData as Opportunity[]);
+        setFeedLoading(false);
+      }
+    };
+
+    void initBoatData();
+    return () => {
+      isMounted = false;
+    };
+  }, [user, selectedBoatId]);
 
   if (loading) {
     return (
@@ -21,56 +160,208 @@ const AppContent: React.FC = () => {
     return <LoginPage />;
   }
 
+  const activeBoat = boats.find((b) => b.id === selectedBoatId) || null;
+  const filteredOpportunities =
+    typeFilter === 'ALL'
+      ? opportunities
+      : opportunities.filter((opp) => opp.job_type === typeFilter);
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <nav className="border-b border-slate-800 bg-slate-900/60 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center">
-              <Anchor className="w-4 h-4 text-white" />
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row">
+      {/* Sidebar */}
+      <aside className="w-full md:w-68 border-b md:border-b-0 md:border-r border-slate-800/90 bg-slate-900/50 flex flex-col justify-between shrink-0">
+        <div>
+          {/* Brand */}
+          <div className="px-5 h-16 border-b border-slate-800/80 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-md shadow-sky-500/20">
+                <Anchor className="w-4 h-4 text-white" />
+              </div>
+              <span className="font-bold text-lg tracking-tight text-white">InBoat</span>
             </div>
-            <span className="font-bold text-lg text-white">InBoat</span>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2.5">
-              {profile?.avatar_url && (
-                <img
-                  src={profile.avatar_url}
-                  alt={profile.full_name || 'User'}
-                  className="w-8 h-8 rounded-full border border-slate-700"
-                />
-              )}
-              <div className="hidden sm:block text-right">
-                <p className="text-xs font-semibold text-white">
-                  {profile?.full_name || user.email}
-                </p>
-                <p className="text-[11px] text-slate-400">{user.email}</p>
-              </div>
+          {/* Navigation */}
+          <div className="p-4 space-y-6">
+            <div>
+              <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                Explore
+              </p>
+              <button
+                onClick={() => setSelectedBoatId('public')}
+                className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                  selectedBoatId === 'public'
+                    ? 'bg-sky-500/15 text-sky-400 border border-sky-500/20'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                }`}
+              >
+                <Globe className="w-4 h-4" />
+                <span>Public Harbor</span>
+              </button>
             </div>
 
+            {/* User Boats */}
+            <div>
+              <div className="px-2.5 flex items-center justify-between mb-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Your Boats
+                </p>
+                <button
+                  onClick={() => setIsBoatModalOpen(true)}
+                  className="p-1 rounded-md text-slate-400 hover:text-sky-400 hover:bg-slate-800 transition-colors cursor-pointer"
+                  title="Create or Join a Boat"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {boatsLoading ? (
+                <p className="px-3 text-xs text-slate-500">Loading crew...</p>
+              ) : boats.length === 0 ? (
+                <button
+                  onClick={() => setIsBoatModalOpen(true)}
+                  className="w-full p-3 rounded-xl border border-dashed border-slate-800 hover:border-sky-500/40 text-xs text-slate-400 hover:text-sky-400 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create or Join a Boat</span>
+                </button>
+              ) : (
+                <div className="space-y-1">
+                  {boats.map((boat) => (
+                    <button
+                      key={boat.id}
+                      onClick={() => setSelectedBoatId(boat.id)}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors text-left cursor-pointer ${
+                        selectedBoatId === boat.id
+                          ? 'bg-sky-500/15 text-sky-400 border border-sky-500/20'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                      }`}
+                    >
+                      <Ship className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{boat.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* User Footer */}
+        <div className="p-4 border-t border-slate-800/80 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src={
+                profile?.avatar_url ||
+                `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                  profile?.full_name || 'User'
+                )}&background=0ea5e9&color=fff`
+              }
+              alt={profile?.full_name || 'User'}
+              className="w-8 h-8 rounded-full border border-slate-700 shrink-0"
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-white truncate">
+                {profile?.full_name || user.email}
+              </p>
+              <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
+            </div>
+          </div>
+
+          <button
+            onClick={signOut}
+            className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
+            title="Sign Out"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-5xl mx-auto w-full px-6 py-8 space-y-6">
+        <BoatHeader
+          boat={activeBoat}
+          members={members}
+          isPublicFeed={selectedBoatId === 'public'}
+        />
+
+        {/* Feed Action Bar & Filters */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+            {(['ALL', 'Internship', 'Part-Time', 'Full-Time', 'Freelance'] as const).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setTypeFilter(tab)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  typeFilter === tab
+                    ? 'bg-slate-800 text-white shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {tab === 'ALL' ? 'All Roles' : tab}
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={() => setIsDropModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs transition-colors shadow-lg shadow-sky-500/10 cursor-pointer"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>Drop Opportunity</span>
+          </button>
+        </div>
+
+        {/* Feed List */}
+        {feedLoading ? (
+          <div className="py-12 text-center text-xs text-slate-500">Loading opportunities...</div>
+        ) : filteredOpportunities.length === 0 ? (
+          <div className="p-12 rounded-2xl bg-slate-900/40 border border-dashed border-slate-800 text-center space-y-3">
+            <Compass className="w-8 h-8 text-sky-400 mx-auto opacity-80" />
+            <h3 className="text-base font-semibold text-white">No opportunities dropped yet</h3>
+            <p className="text-xs text-slate-400 max-w-md mx-auto">
+              Found a great internship or part-time opening? Drop it here so your crew can apply
+              together!
+            </p>
             <button
-              onClick={signOut}
-              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
-              title="Sign Out"
+              onClick={() => setIsDropModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/20 text-xs font-semibold hover:bg-sky-500/25 transition-colors cursor-pointer"
             >
-              <LogOut className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" />
+              <span>Drop the First Opportunity</span>
             </button>
           </div>
-        </div>
-      </nav>
-
-      <main className="max-w-6xl mx-auto px-6 py-12">
-        <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800">
-          <h2 className="text-xl font-bold text-white mb-2">
-            Welcome aboard, {profile?.full_name || 'Captain'}!
-          </h2>
-          <p className="text-sm text-slate-400">
-            Authentication and Supabase profile sync are working. Ready for Step 5: Boats &amp;
-            Shared Opportunity Feed.
-          </p>
-        </div>
+        ) : (
+          <div className="space-y-4">
+            {filteredOpportunities.map((opp) => (
+              <OpportunityCard
+                key={opp.id}
+                opportunity={opp}
+                onRefresh={() => void loadFeed(selectedBoatId)}
+              />
+            ))}
+          </div>
+        )}
       </main>
+
+      <BoatModal
+        isOpen={isBoatModalOpen}
+        onClose={() => setIsBoatModalOpen(false)}
+        onSuccess={(newBoatId) => {
+          void loadUserBoats(user.id);
+          setSelectedBoatId(newBoatId);
+        }}
+      />
+
+      <DropOpportunityModal
+        key={selectedBoatId}
+        isOpen={isDropModalOpen}
+        onClose={() => setIsDropModalOpen(false)}
+        boats={boats}
+        defaultBoatId={selectedBoatId}
+        onSuccess={() => void loadFeed(selectedBoatId)}
+      />
     </div>
   );
 };
@@ -78,7 +369,7 @@ const AppContent: React.FC = () => {
 export function App() {
   return (
     <AuthProvider>
-      <AppContent />
+      <Workspace />
     </AuthProvider>
   );
 }
