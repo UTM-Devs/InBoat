@@ -92,6 +92,47 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
+-- HELPER FUNCTION TO CHECK BOAT MEMBERSHIP WITHOUT RLS RECURSION
+create or replace function public.is_boat_member(target_boat_id uuid)
+returns boolean
+language sql
+security definer
+stable
+as $$
+  select exists (
+    select 1
+    from public.boat_members
+    where boat_id = target_boat_id
+      and user_id = auth.uid()
+  );
+$$;
+
+-- SECURE FUNCTION TO JOIN A BOAT VIA INVITE CODE
+create or replace function public.join_boat_by_code(code text)
+returns uuid
+language plpgsql
+security definer
+as $$
+declare
+  target_boat_id uuid;
+begin
+  select id into target_boat_id
+  from public.boats
+  where invite_code = lower(trim(code))
+  limit 1;
+
+  if target_boat_id is null then
+    raise exception 'Invalid invite code';
+  end if;
+
+  insert into public.boat_members (boat_id, user_id, role)
+  values (target_boat_id, auth.uid(), 'crew')
+  on conflict (boat_id, user_id) do nothing;
+
+  return target_boat_id;
+end;
+$$;
+
 -- ENABLE ROW LEVEL SECURITY (RLS)
 alter table public.profiles enable row level security;
 alter table public.boats enable row level security;
@@ -118,11 +159,7 @@ create policy "Users can view public boats or boats they belong to"
   using (
     is_public = true
     or created_by = auth.uid()
-    or exists (
-      select 1 from public.boat_members
-      where boat_members.boat_id = boats.id
-      and boat_members.user_id = auth.uid()
-    )
+    or public.is_boat_member(id)
   );
 
 create policy "Authenticated users can create boats"
@@ -141,11 +178,7 @@ create policy "Members can view fellow crew in their boats"
   to authenticated
   using (
     user_id = auth.uid()
-    or exists (
-      select 1 from public.boat_members bm
-      where bm.boat_id = boat_members.boat_id
-      and bm.user_id = auth.uid()
-    )
+    or public.is_boat_member(boat_id)
   );
 
 create policy "Users can join boats"
@@ -165,11 +198,7 @@ create policy "Users can view public opportunities or opportunities in their boa
   using (
     is_public = true
     or posted_by = auth.uid()
-    or exists (
-      select 1 from public.boat_members
-      where boat_members.boat_id = opportunities.boat_id
-      and boat_members.user_id = auth.uid()
-    )
+    or public.is_boat_member(boat_id)
   );
 
 create policy "Users can post opportunities to public or their boats"
@@ -179,11 +208,7 @@ create policy "Users can post opportunities to public or their boats"
     auth.uid() = posted_by
     and (
       is_public = true
-      or exists (
-        select 1 from public.boat_members
-        where boat_members.boat_id = opportunities.boat_id
-        and boat_members.user_id = auth.uid()
-      )
+      or public.is_boat_member(boat_id)
     )
   );
 
@@ -205,9 +230,8 @@ create policy "Users can view own applications or fellow boat members applicatio
     user_id = auth.uid()
     or exists (
       select 1 from public.opportunities o
-      join public.boat_members bm on bm.boat_id = o.boat_id
       where o.id = applications.opportunity_id
-      and bm.user_id = auth.uid()
+      and (o.is_public = true or public.is_boat_member(o.boat_id))
     )
   );
 
@@ -237,11 +261,7 @@ create policy "Users can view comments on accessible opportunities"
       and (
         o.is_public = true
         or o.posted_by = auth.uid()
-        or exists (
-          select 1 from public.boat_members bm
-          where bm.boat_id = o.boat_id
-          and bm.user_id = auth.uid()
-        )
+        or public.is_boat_member(o.boat_id)
       )
     )
   );
