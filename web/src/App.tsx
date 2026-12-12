@@ -1,5 +1,16 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Anchor, Compass, Globe, Kanban, LogOut, Plus, Send, Ship } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Anchor,
+  Bell,
+  BellOff,
+  Compass,
+  Globe,
+  Kanban,
+  LogOut,
+  Plus,
+  Send,
+  Ship,
+} from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { LoginPage } from './pages/LoginPage';
 import { supabase } from './lib/supabase';
@@ -10,6 +21,10 @@ import { DropOpportunityModal } from './components/DropOpportunityModal';
 import { OpportunityCard } from './components/OpportunityCard';
 import { MyPipelineView } from './components/MyPipelineView';
 import { BrandLogo } from './components/BrandLogo';
+import {
+  requestCrewNotificationPermission,
+  triggerCrewNotification,
+} from './lib/notifications';
 
 const Workspace: React.FC = () => {
   const { user, profile, loading, signOut } = useAuth();
@@ -22,6 +37,27 @@ const Workspace: React.FC = () => {
   const [isDropModalOpen, setIsDropModalOpen] = useState(false);
   const [boatsLoading, setBoatsLoading] = useState(true);
   const [feedLoading, setFeedLoading] = useState(true);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission>(
+    typeof window !== 'undefined' && 'Notification' in window
+      ? Notification.permission
+      : 'default'
+  );
+
+  const userBoatsRef = useRef<Boat[]>([]);
+  useEffect(() => {
+    userBoatsRef.current = boats;
+  }, [boats]);
+
+  const handleEnableNotifications = async () => {
+    const result = await requestCrewNotificationPermission();
+    setNotifPermission(result);
+    if (result === 'granted') {
+      void triggerCrewNotification(
+        'InBoat Crew Alerts Active',
+        'You will now receive instant notifications whenever your crew drops or updates roles.'
+      );
+    }
+  };
 
   const loadUserBoats = useCallback(async (userId: string) => {
     const { data, error } = await supabase
@@ -109,6 +145,95 @@ const Workspace: React.FC = () => {
     void initBoats();
     return () => {
       isMounted = false;
+    };
+  }, [user]);
+
+  // Global Crew Notifications Listener across all Boats the user belongs to
+  useEffect(() => {
+    if (!user) return;
+
+    const crewNotifyChannel = supabase
+      .channel(`inboat-crew-alerts-${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'opportunities' },
+        (payload) => {
+          const newOpp = payload.new as {
+            posted_by: string;
+            boat_id: string | null;
+            company_name: string;
+            role_title: string;
+            is_public: boolean;
+          };
+          if (newOpp.posted_by === user.id) return;
+
+          const matchedBoat = userBoatsRef.current.find((b) => b.id === newOpp.boat_id);
+          if (matchedBoat || newOpp.is_public) {
+            const sourceName = matchedBoat ? matchedBoat.name : 'Public Harbor';
+            void triggerCrewNotification(
+              `New Role in ${sourceName}`,
+              `${newOpp.role_title} @ ${newOpp.company_name} was just dropped by your crew!`
+            );
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'applications' },
+        async (payload) => {
+          const appRow = payload.new as {
+            user_id?: string;
+            opportunity_id?: string;
+            status?: string;
+            is_status_public?: boolean;
+          };
+          if (!appRow?.user_id || appRow.user_id === user.id || !appRow.is_status_public) return;
+
+          const { data: opp } = await supabase
+            .from('opportunities')
+            .select('boat_id, company_name, role_title')
+            .eq('id', appRow.opportunity_id)
+            .maybeSingle();
+
+          const matchedBoat = userBoatsRef.current.find((b) => b.id === opp?.boat_id);
+          if (matchedBoat && opp) {
+            void triggerCrewNotification(
+              `Crew Pulse • ${matchedBoat.name}`,
+              `A crew member updated status to "${appRow.status}" for ${opp.role_title} @ ${opp.company_name}`
+            );
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'intel_comments' },
+        async (payload) => {
+          const commentRow = payload.new as {
+            user_id: string;
+            opportunity_id: string;
+            content: string;
+          };
+          if (commentRow.user_id === user.id) return;
+
+          const { data: opp } = await supabase
+            .from('opportunities')
+            .select('boat_id, company_name, role_title')
+            .eq('id', commentRow.opportunity_id)
+            .maybeSingle();
+
+          const matchedBoat = userBoatsRef.current.find((b) => b.id === opp?.boat_id);
+          if (matchedBoat && opp) {
+            void triggerCrewNotification(
+              `New Intel • ${opp.company_name}`,
+              `${opp.role_title}: "${commentRow.content.slice(0, 70)}"`
+            );
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(crewNotifyChannel);
     };
   }, [user]);
 
@@ -212,6 +337,26 @@ const Workspace: React.FC = () => {
           {/* Brand Header */}
           <div className="px-5 h-16 border-b border-white/[0.06] flex items-center justify-between">
             <BrandLogo size="md" />
+
+            <button
+              onClick={() => void handleEnableNotifications()}
+              className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                notifPermission === 'granted'
+                  ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                  : 'bg-white/[0.04] border-white/10 text-slate-400 hover:text-sky-400'
+              }`}
+              title={
+                notifPermission === 'granted'
+                  ? 'Crew Notifications Enabled'
+                  : 'Enable Crew Push Notifications'
+              }
+            >
+              {notifPermission === 'granted' ? (
+                <Bell className="w-4 h-4" />
+              ) : (
+                <BellOff className="w-4 h-4" />
+              )}
+            </button>
           </div>
 
           {/* Navigation */}

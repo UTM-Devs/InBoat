@@ -3,13 +3,23 @@
   "name": "InBoat — Student Career Crew",
   "version": "1.0.0",
   "description": "1-click clip internships & jobs to your batch Boat and see who applied in real time.",
+  "icons": {
+    "16": "icon-16.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
   "permissions": ["sidePanel", "tabs", "activeTab", "storage", "identity"],
   "host_permissions": ["https://*.supabase.co/*"],
   "background": {
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Open InBoat Side Panel"
+    "default_title": "Open InBoat Side Panel",
+    "default_icon": {
+      "16": "icon-16.png",
+      "48": "icon-48.png",
+      "128": "icon-128.png"
+    }
   },
   "side_panel": {
     "default_path": "index.html"
