@@ -3,10 +3,23 @@ import { precacheAndRoute } from 'workbox-precaching';
 
 declare let self: ServiceWorkerGlobalScope;
 
+self.skipWaiting();
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 precacheAndRoute(self.__WB_MANIFEST);
 
 self.addEventListener('push', (event) => {
-  const data = event.data ? event.data.json() : {};
+  let data: { title?: string; body?: string; url?: string } = {};
+  if (event.data) {
+    try {
+      data = event.data.json();
+    } catch {
+      data = { body: event.data.text() };
+    }
+  }
+
   const title = data.title || 'InBoat Crew Alert';
   const options: NotificationOptions = {
     body: data.body || 'Your crew made an update in InBoat.',
