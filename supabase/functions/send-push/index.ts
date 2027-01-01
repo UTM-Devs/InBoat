@@ -1,12 +1,26 @@
 // @ts-nocheck
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import webpush from 'https://esm.sh/web-push@3.6.7?target=deno';
+import * as webpush from 'jsr:@negrel/webpush@0.5.0';
 
-webpush.setVapidDetails(
-  'mailto:inboat@utmdevs.com',
-  Deno.env.get('VAPID_PUBLIC_KEY')!,
-  Deno.env.get('VAPID_PRIVATE_KEY')!
-);
+let appServerPromise: Promise<webpush.ApplicationServer> | null = null;
+
+async function getAppServer() {
+  if (!appServerPromise) {
+    appServerPromise = (async () => {
+      const publicKey = Deno.env.get('VAPID_PUBLIC_KEY')!;
+      const privateKey = Deno.env.get('VAPID_PRIVATE_KEY')!;
+      const vapidKeys = await webpush.importVapidKeys({
+        publicKey,
+        privateKey,
+      });
+      return webpush.ApplicationServer.new({
+        contactInformation: 'mailto:inboat@utmdevs.com',
+        vapidKeys,
+      });
+    })();
+  }
+  return appServerPromise;
+}
 
 Deno.serve(async (req) => {
   try {
@@ -53,7 +67,6 @@ Deno.serve(async (req) => {
       return new Response('Ignored', { status: 200 });
     }
 
-    // Find target users in the same Boat (excluding the user who triggered it)
     let targetUserIds: string[] = [];
     if (boatId) {
       const { data: members } = await supabase
@@ -75,17 +88,23 @@ Deno.serve(async (req) => {
       .select('*')
       .in('user_id', targetUserIds);
 
+    const appServer = await getAppServer();
+
     const results = await Promise.all(
       (subs || []).map(async (sub: { endpoint: string; p256dh: string; auth: string }) => {
         try {
-          await webpush.sendNotification(
-            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-            JSON.stringify({ title, body, url: '/' })
+          const subscriber = appServer.subscribe({
+            endpoint: sub.endpoint,
+            keys: { p256dh: sub.p256dh, auth: sub.auth },
+          });
+          await subscriber.pushTextMessage(
+            JSON.stringify({ title, body, url: '/' }),
+            {}
           );
           return { ok: true, endpoint: sub.endpoint.slice(0, 40) };
         } catch (e: any) {
-          console.error('Push failed:', e?.statusCode, e?.body || e?.message);
-          return { ok: false, status: e?.statusCode, error: e?.body || String(e) };
+          console.error('Push failed:', e?.message || String(e));
+          return { ok: false, error: e?.message || String(e) };
         }
       })
     );
