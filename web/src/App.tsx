@@ -22,7 +22,7 @@ import { OpportunityCard } from './components/OpportunityCard';
 import { MyPipelineView } from './components/MyPipelineView';
 import { BrandLogo } from './components/BrandLogo';
 import {
-  requestCrewNotificationPermission,
+  subscribeUserToPush,
   triggerCrewNotification,
 } from './lib/notifications';
 
@@ -49,12 +49,13 @@ const Workspace: React.FC = () => {
   }, [boats]);
 
   const handleEnableNotifications = async () => {
-    const result = await requestCrewNotificationPermission();
+    if (!user) return;
+    const result = await subscribeUserToPush(user.id);
     setNotifPermission(result);
     if (result === 'granted') {
       void triggerCrewNotification(
         'InBoat Crew Alerts Active',
-        'You will now receive instant notifications whenever your crew drops or updates roles.'
+        'You will now receive instant notifications even when the app is closed.'
       );
     }
   };
