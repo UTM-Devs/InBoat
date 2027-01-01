@@ -49,6 +49,7 @@ Deno.serve(async (req) => {
       title = `New Intel • ${opp?.company_name || 'InBoat'}`;
       body = `${opp?.role_title}: "${String(record.content).slice(0, 80)}"`;
     } else {
+      console.log('Ignored event:', table);
       return new Response('Ignored', { status: 200 });
     }
 
@@ -65,6 +66,7 @@ Deno.serve(async (req) => {
     }
 
     if (targetUserIds.length === 0) {
+      console.log('No recipients found:', { table, boatId, actorId });
       return new Response('No recipients', { status: 200 });
     }
 
@@ -73,21 +75,28 @@ Deno.serve(async (req) => {
       .select('*')
       .in('user_id', targetUserIds);
 
-    await Promise.all(
-      (subs || []).map((sub: { endpoint: string; p256dh: string; auth: string }) =>
-        webpush
-          .sendNotification(
+    const results = await Promise.all(
+      (subs || []).map(async (sub: { endpoint: string; p256dh: string; auth: string }) => {
+        try {
+          await webpush.sendNotification(
             { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
             JSON.stringify({ title, body, url: '/' })
-          )
-          .catch(() => null)
-      )
+          );
+          return { ok: true, endpoint: sub.endpoint.slice(0, 40) };
+        } catch (e: any) {
+          console.error('Push failed:', e?.statusCode, e?.body || e?.message);
+          return { ok: false, status: e?.statusCode, error: e?.body || String(e) };
+        }
+      })
     );
 
-    return new Response(JSON.stringify({ sent: subs?.length || 0 }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
+    console.log('Send results:', JSON.stringify(results));
+    return new Response(
+      JSON.stringify({ sent: results.filter((r) => r.ok).length, results }),
+      { headers: { 'Content-Type': 'application/json' } }
+    );
   } catch (err) {
+    console.error('Handler error:', err);
     return new Response(String(err), { status: 500 });
   }
 });
