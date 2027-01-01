@@ -4,15 +4,56 @@ import * as webpush from 'jsr:@negrel/webpush@0.5.0';
 
 let appServerPromise: Promise<webpush.ApplicationServer> | null = null;
 
+function base64UrlToBytes(base64Url: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64Url.length % 4)) % 4);
+  const base64 = (base64Url + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) {
+    bytes[i] = raw.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
 async function getAppServer() {
   if (!appServerPromise) {
     appServerPromise = (async () => {
-      const publicKey = Deno.env.get('VAPID_PUBLIC_KEY')!;
-      const privateKey = Deno.env.get('VAPID_PRIVATE_KEY')!;
+      const pubBytes = base64UrlToBytes(Deno.env.get('VAPID_PUBLIC_KEY')!.trim());
+      const privB64 = Deno.env.get('VAPID_PRIVATE_KEY')!.trim();
+
+      // Uncompressed P-256 public key is 65 bytes: 0x04 || x (32 bytes) || y (32 bytes)
+      const x = bytesToBase64Url(pubBytes.slice(1, 33));
+      const y = bytesToBase64Url(pubBytes.slice(33, 65));
+
+      const publicKeyJwk = {
+        kty: 'EC',
+        crv: 'P-256',
+        x,
+        y,
+        ext: true,
+      };
+      const privateKeyJwk = {
+        kty: 'EC',
+        crv: 'P-256',
+        x,
+        y,
+        d: privB64,
+        ext: true,
+      };
+
       const vapidKeys = await webpush.importVapidKeys({
-        publicKey,
-        privateKey,
+        publicKey: publicKeyJwk,
+        privateKey: privateKeyJwk,
       });
+
       return webpush.ApplicationServer.new({
         contactInformation: 'mailto:inboat@utmdevs.com',
         vapidKeys,
