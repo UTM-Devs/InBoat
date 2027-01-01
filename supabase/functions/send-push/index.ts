@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import webpush from 'npm:web-push';
+import webpush from 'https://esm.sh/web-push@3.6.7?target=deno';
 
 webpush.setVapidDetails(
   'mailto:inboat@utmdevs.com',
