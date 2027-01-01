@@ -9,7 +9,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['inboat-logo.svg', 'fonts/*.woff2'],
+      includeAssets: ['inboat-logo.svg', 'apple-touch-icon.png', 'fonts/*.woff2'],
       manifest: {
         name: 'InBoat — Collaborative Student Career Deck',
         short_name: 'InBoat',
@@ -20,6 +20,16 @@ export default defineConfig({
         orientation: 'portrait',
         start_url: '/',
         icons: [
+          {
+            src: '/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+          },
+          {
+            src: '/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+          },
           {
             src: '/inboat-logo.svg',
             sizes: 'any',
